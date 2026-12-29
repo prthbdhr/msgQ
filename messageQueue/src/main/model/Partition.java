@@ -26,7 +26,8 @@ public class Partition {
     }
 
     public List<Message> poll(int offset) {
-        return new ArrayList<>(messages).subList(offset, messages.size());
+        List<Message> snapshot = new ArrayList<>(messages);
+        return snapshot.subList(offset, snapshot.size());
     }
 
 
