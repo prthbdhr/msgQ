@@ -1,118 +1,122 @@
 # msgQ
 
-[![Java](https://img.shields.io/badge/language-Java-blue.svg)](https://www.java.com/)
+[![Java](https://img.shields.io/badge/Java-17%2B-blue.svg)](https://www.java.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Topics](https://img.shields.io/badge/topics-pub--sub%2C%20in--memory%2C%20message--queue%2C%20thread--safe-blue)
-![Status](https://img.shields.io/badge/status-active-brightgreen)
 
-> 📨 **msgQ** is a lightweight **in-memory message streaming service** supporting multiple topics, producers, and consumers. It ensures **message order within partitions**, offers **thread safety**, and enables real-time data streaming for local environments and testing scenarios.
+A small in-memory message queue in plain Java, inspired by Apache Kafka. It has topics, partitions and per-consumer offsets, with no external dependencies.
 
----
+I built it to learn how a message broker works on the inside.
 
-## ⚙️ Features
+## Features
 
-### 🧵 Topics
-- ✅ Create new topics with configurable number of partitions
-- ✏️ Edit topics
-- ❌ Delete topics
+- Create and delete topics, each with its own number of partitions
+- Publish messages with a key. The same key always goes to the same partition
+- Subscribe and unsubscribe consumers
+- Track an offset per consumer, topic and partition, so each read returns only new messages
+- Keep messages in the order they were added to a partition
+- Run producers and consumers on different threads
 
-### 🏭 Producers
-- 📤 Publish messages to topics
-- 🔁 Partitioning based on key:
-  ```java
-  int partitionIndex = key.hashCode() % partitionCount;
-  ```
-
-### 🙋 Consumers
-- 🔔 Subscribe and unsubscribe to specific topics
-- 📥 Consume messages from assigned partitions
-- 📌 Tracks offset for each consumer per partition to avoid reprocessing
-
-### 💬 Messages
-- 🧾 Messages are composed of a `key` and a `payload`
-- 🔄 Messages are **ordered** within the same partition
-
-### 🚀 Concurrency & Thread Safety
-- Supports multiple **producers and consumers concurrently**
-- Internally synchronized structures for **safe concurrent access**
-
----
-
-## 🧠 Design Overview
+## How it works
 
 ```
-                      +--------------------------+
-                      |      Topic: payments     |
-                      |      (3 partitions)      |
-                      +--------------------------+
-                        |         |         |
-                        ▼         ▼         ▼
-                      [P0]      [P1]      [P2]
-                        |         |         |
-      ┌─────────────────┘         |         └─────────────────┐
-      ▼                           ▼                           ▼
-[Consumer A]                [Consumer B]                 [Consumer C]
-(Offset per P0)            (Offset per P1)              (Offset per P2)
+Producer --> hash(key) % partitions --> Topic: payments
+                                          P0  [m1][m4]
+                                          P1  [m2]
+                                          P2  [m3][m5]
+                                            |
+                      +---------------------+---------------------+
+                      v                                           v
+              Consumer "billing"                         Consumer "audit"
+              own offset for P0, P1, P2                  own offset for P0, P1, P2
 ```
 
-- Partitions allow parallelism.
-- Each consumer reads from its offset, maintaining idempotent behavior.
-- Producers are not aware of consumers, following **decoupled pub-sub** architecture.
+- Every subscribed consumer reads all partitions of the topic at its own pace.
+- Reading does not remove messages, so consumers do not affect each other.
+- Producers and consumers do not know about each other.
 
----
+## Quick start
 
-## 📦 Getting Started
+You need JDK 17 or newer. There is no build tool to install.
 
-### Requirements
-- Java 17+
-- Maven (for building)
-
-### Clone the Repository
 ```bash
-  git clone https://github.com/starreh-w0w/msgQ.git
-  cd msgQ
+git clone https://github.com/prthbdhr/msgQ.git
+cd msgQ
 ```
 
-### Run
-You can use `Demo` class interact with topics, producers, and consumers.
+Create `Demo.java` in the project folder:
 
----
+```java
+import main.controller.*;
+import main.db.InMemoryDatabase;
+import main.service.*;
 
-## 📌 Use Cases
+public class Demo {
+    public static void main(String[] args) {
+        InMemoryDatabase db = new InMemoryDatabase();
+        SubscriptionService subscriptions = new SubscriptionService();
+        MessageService messages = new MessageService(db, new OffsetService(), subscriptions);
 
-- 🛠️ Local development mock for Kafka-style systems
-- 📊 Event-driven architecture simulations
-- 📚 Educational purposes for understanding pub-sub, queues, offsets
+        TopicController topics = new TopicController(new TopicService(db));
+        ProducerController producer = new ProducerController(messages);
+        ConsumerController consumer = new ConsumerController(messages, subscriptions);
 
----
+        topics.createTopic("payments", 3);
+        consumer.subscribe("billing", "payments");
 
-## 🛠️ Roadmap
+        producer.publish("payments", "user-1", "paid 100");
+        producer.publish("payments", "user-1", "paid 250");
 
-- [ ] Persistent storage (e.g., WAL, disk)
-- [ ] Message TTL / expiry support
-- [ ] Dead-letter and retry queues
-- [ ] Web dashboard for message and topic visualization
-- [ ] Consumer groups and message rebalancing
+        System.out.println(consumer.consume("billing", "payments")); // both messages, in order
+        System.out.println(consumer.consume("billing", "payments")); // nothing new
+    }
+}
+```
 
----
+Compile and run on macOS or Linux:
 
-## 🤝 Contributing
+```bash
+javac -d out $(find . -name "*.java")
+java -cp out Demo
+```
 
-Contributions, issues and feature requests are welcome!  
-Feel free to check the [issues page](https://github.com/starreh-w0w/msgQ/issues).
+The first read returns both messages in order. The second returns nothing new:
 
----
+```
+{0=[[Message -> Key : user-1 | Payload : paid 100 | ...], [Message -> Key : user-1 | Payload : paid 250 | ...]], 1=[], 2=[]}
+{0=[], 1=[], 2=[]}
+```
 
-## 📄 License
+## Project structure
 
-Distributed under the MIT License. See [`LICENSE`](LICENSE) for more information.
+```
+messageQueue/src/main
+  controller/   entry points for topics, producers and consumers
+  service/      publishing, consuming, offsets and subscriptions
+  model/        Topic, Partition, Message
+  utils/        picks the partition for a key
+storage/src/main
+  db/           in-memory topic store
+```
 
----
+## Current limits
 
-## 👨‍💻 Author
+- Messages live in memory only and are lost when the program stops.
+- Messages are never removed from a topic, so memory grows over time.
+- The offset moves forward as soon as messages are read. There is no acknowledge or retry.
+- Use one thread per consumer ID. Two threads sharing an ID can read the same message twice.
 
-Made with ❤️ by **Tyrant**
+## Roadmap
 
----
+- [ ] Unit tests
+- [ ] Consumer groups and rebalancing
+- [ ] Save messages to disk
+- [ ] Message expiry
+- [ ] Retry and dead-letter queues
 
-> Inspired by Apache Kafka, designed for simplicity and local use-cases 🚀
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+## Author
+
+[Parthib Dhar](https://github.com/prthbdhr)
