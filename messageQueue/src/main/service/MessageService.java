@@ -41,10 +41,10 @@ public class MessageService {
         Map<Integer, List<Message>> result = new HashMap<>();
         for (int idx = 0; idx < topic.getPartitionCount(); idx++) {
             Partition partition = topic.getPartition(idx);
-            int offset = offsetService.getOffset(consumerId, topicName, idx);
+            int offset = offsetService.getOffset(consumerId, topic.getId(), idx);
             List<Message> messages = partition.poll(offset);
             result.put(idx, messages);
-            offsetService.updateOffset(consumerId, topicName, idx, offset + messages.size());
+            offsetService.updateOffset(consumerId, topic.getId(), idx, offset + messages.size());
         }
         return result;
     }

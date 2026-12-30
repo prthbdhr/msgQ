@@ -86,6 +86,15 @@ The first read returns both messages in order. The second returns nothing new:
 {0=[], 1=[], 2=[]}
 ```
 
+## Run the tests
+
+The tests are plain Java too. They publish and read from several threads at once, and check the edge cases:
+
+```bash
+javac -d out $(find messageQueue storage -name "*.java")
+java -cp out test.ConcurrencyTest
+```
+
 ## Project structure
 
 ```
@@ -94,6 +103,8 @@ messageQueue/src/main
   service/      publishing, consuming, offsets and subscriptions
   model/        Topic, Partition, Message
   utils/        picks the partition for a key
+messageQueue/src/test
+  ConcurrencyTest.java
 storage/src/main
   db/           in-memory topic store
 ```

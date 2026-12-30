@@ -10,17 +10,17 @@ public class OffsetService {
         this.offsetMap = new ConcurrentHashMap<>();
     }
 
-    public int getOffset(String consumerId, String topic, int partition) {
+    public int getOffset(String consumerId, String topicId, int partition) {
         return offsetMap
                 .getOrDefault(consumerId, new ConcurrentHashMap<>())
-                .getOrDefault(topic, new ConcurrentHashMap<>())
+                .getOrDefault(topicId, new ConcurrentHashMap<>())
                 .getOrDefault(partition, 0);
     }
 
-    public void updateOffset(String consumerId, String topic, int partition, int offset) {
+    public void updateOffset(String consumerId, String topicId, int partition, int offset) {
         offsetMap
                 .computeIfAbsent(consumerId, k -> new ConcurrentHashMap<>())
-                .computeIfAbsent(topic, k -> new ConcurrentHashMap<>())
+                .computeIfAbsent(topicId, k -> new ConcurrentHashMap<>())
                 .put(partition, offset);
     }
 }
